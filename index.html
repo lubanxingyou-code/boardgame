@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ボドゲ部屋</title>
+<meta name="description" content="友だち同士やCPU相手に遊べるオンラインボードゲーム部屋。部屋コードを共有して2〜4人で、宝石を集める「ジェム商会」(スプレンダー風)、資源と交渉の「開拓の島」(カタン風)、デッキ構築の「王国デッキ」(ドミニオン風)を遊べる。木目のテーブルの見た目で、ローカル対戦もできる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Outfit:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* ==== デザイン設定:ここの色を変えると全体の見た目が変わります ==== */
+:root{color-scheme:dark;--bg:#22170f;--bg2:#2e2016;--line:#4a3626;--ink:#f6ecdd;--mut:#c5b29b;--card:#f7f0e3;--cardInk:#2a1d14;--acc:#ff7a45;
+--w:#f3f0ea;--b:#2c68d8;--g:#16955c;--r:#d32f3c;--k:#2b2730;--y:#e3ad35;--font:"Zen Kaku Gothic New",system-ui,sans-serif;--num:"Outfit","Zen Kaku Gothic New",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip;background:var(--bg) repeating-linear-gradient(97deg,transparent 0 22px,#ffffff05 22px 24px,transparent 24px 61px,#00000012 61px 63px);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1,h2,h3{line-height:1.1;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#1d0f06;font-weight:900}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+input,select{min-height:44px;font-size:16px;border-radius:10px;border:1.5px solid var(--line);background:#00000040;padding:0 12px}
+.hide{display:none!important}
+.note{font-size:14px;color:var(--mut)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="gem" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z" fill="currentColor" stroke="rgba(0,0,0,.45)" stroke-width=".9"/><path d="M2 9h20L12 21z" fill="#000" opacity=".2"/><path d="M6 3l3 6h6l3-6z" fill="#fff" opacity=".35"/><path d="M9 9l3 12 3-12z" fill="#fff" opacity=".14"/></symbol></svg>
+
+<style>
+header.top{display:flex;align-items:center;gap:10px;padding:12px 0}
+header.top b{font:800 20px var(--num)}
+header.top .sp{flex:1}
+</style>
+<div class="wrap"><header class="top"><svg style="width:26px;height:26px;color:var(--r)"><use href="#gem"/></svg><b>ボドゲ部屋</b><span class="sp"></span><span class="note" id="who"></span></header></div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;padding:8px 0 24px}
+.hero h1{font-size:clamp(32px,6vw,52px);font-weight:900;line-height:1.05}
+.hero p{color:var(--mut);margin:14px 0 0;max-width:34em}
+.pile{position:relative;aspect-ratio:1.3;min-height:200px}
+.pile svg{position:absolute;filter:drop-shadow(0 8px 10px #0008)}
+.namebox{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.namebox input{flex:1 1 160px}
+.join{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.join input{width:7em;text-transform:uppercase;letter-spacing:.2em;font-family:var(--num)}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;padding:16px 0}
+.gcard{background:var(--bg2);border:1.5px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.gcard .art{height:110px;position:relative;overflow:hidden}
+.gcard .body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.gcard h2{font-size:24px;font-weight:900}
+.gcard .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.rooms{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.rooms button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:#00000030;text-align:left}
+.rooms .code{font:800 16px var(--num);letter-spacing:.15em}
+@media(max-width:640px){.hero{grid-template-columns:1fr}.pile{min-height:120px;aspect-ratio:2.6}}
+</style>
+<main id="home" class="wrap">
+  <section class="hero">
+    <div>
+      <h1>友だちと遊ぶ、<br>自分たちのボドゲ部屋</h1>
+      <p>部屋を作って招待リンクを送れば、アカウントなしで2〜4人で遊べます。足りない席はCPUが埋めます。</p>
+      <div class="namebox"><input id="name" maxlength="12" placeholder="あなたの名前" aria-label="あなたの名前"></div>
+      <div class="join" style="margin-top:10px"><input id="code" maxlength="4" placeholder="CODE" aria-label="部屋コード"><button class="btn ghost" id="joinBtn">コードで参加</button></div>
+      <div class="rooms" id="rooms"></div>
+      <div class="note" id="netNote" style="margin-top:8px">オンライン接続を確認中…</div>
+    </div>
+    <div class="pile" id="pile"></div>
+  </section>
+  <section class="games" id="games"></section>
+</main>
+
+<style>
+.lob{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding-bottom:40px}
+.box{background:var(--bg2);border:1.5px solid var(--line);border-radius:18px;padding:18px}
+.bigcode{font:800 clamp(44px,12vw,72px)/1 var(--num);letter-spacing:.18em;margin:6px 0 12px}
+.mem{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px}
+.mem li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#00000030;font-weight:700}
+.mem li i{width:12px;height:12px;border-radius:50%}
+.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:center;margin-top:10px}
+.set select{min-width:7em}
+@media(max-width:640px){.lob{grid-template-columns:1fr}}
+</style>
+<main id="lobby" class="wrap hide">
+  <div class="lob">
+    <section class="box">
+      <div class="note" id="lgame"></div>
+      <div class="bigcode" id="lcode">----</div>
+      <div class="acts" style="margin-top:0"><button class="btn" id="copyCode">招待リンクをコピー</button><button class="btn ghost" id="leave1">退出</button></div>
+      <div class="note" id="linkTxt" style="margin-top:10px;word-break:break-all"></div><h3 style="margin-top:20px">参加者 <span id="lnum"></span></h3>
+      <ul class="mem" id="mem"></ul>
+    </section>
+    <section class="box">
+      <h3>設定</h3>
+      <div class="note" id="setNote"></div>
+      <div class="set" id="setForm"></div>
+      <div class="acts"><button class="btn" id="start">ゲーム開始</button></div>
+      <div class="note" id="startNote" style="margin-top:8px"></div>
+    </section>
+  </div>
+</main>
+
+<style>
+#game{padding-bottom:130px}
+.gtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.gtop h2{font-size:20px}
+.gctl{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.gctl select{min-height:44px}
+#ffwd{border-color:var(--acc);color:var(--acc)}
+@media(max-width:520px){.gtop{flex-wrap:wrap}.gctl{width:100%;justify-content:space-between}}
+</style>
+<main id="game" class="wrap hide">
+  <div class="gtop"><h2 id="gname"></h2><div class="gctl"><button class="btn ghost hide" id="ffwd">早送り</button><select id="spd" aria-label="CPUの速さ"><option value="slow">CPU:ゆっくり</option><option value="normal">CPU:ふつう</option><option value="fast">CPU:速い</option><option value="instant">CPU:一瞬</option></select><button class="btn ghost" id="leave2">部屋を出る</button></div></div>
+  <div id="groot"></div>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:#000a;z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg2);border:1.5px solid var(--line);border-radius:20px 20px 0 0;width:min(560px,100%);max-height:88vh;overflow:auto;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{font-size:20px;margin-bottom:8px}
+.sheet .acts .btn{flex:1}
+.rank{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:6px}
+.rank li{display:flex;justify-content:space-between;padding:10px 14px;border-radius:10px;background:#00000040;font-weight:900}
+.rank li:first-child{background:var(--acc);color:#1d0f06}
+.rank b{font:800 20px var(--num)}
+</style>
+<div class="ov hide" id="ov"><div class="sheet" id="sheet"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="games/gem.js"></script>
+<script src="games/catan.js"></script>
+<script src="games/dom.js"></script>
+<script>
+{
+const $=q=>document.querySelector(q);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2400)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const GAMES=window.GAMES||{};const ORDER=['gem','catan','dom'].filter(k=>GAMES[k]);
+const OV=o=>Array.isArray(o)?o:[o,o];
+const PCOL=['#ff7a45','#4fc3f7','#b6e35a','#f06bd0'];
+const showScreen=id=>['home','lobby','game'].forEach(x=>$('#'+x).classList.toggle('hide',x!==id));
+const openSheet=h=>{$('#sheet').innerHTML=h;$('#ov').classList.remove('hide')};
+const closeSheet=()=>$('#ov').classList.add('hide');
+
+let db=null,user=null,uid=null,room=null,code=null,members=[],subs=[],busy=false;
+let local=false,S=null,game=null,ui={},view=0,cpuTimer=null,endShown=null,cpuErr=0;
+let name='';try{name=localStorage.getItem('bg-name')||''}catch(e){}
+$('#name').value=name;
+$('#name').addEventListener('input',e=>{name=e.target.value.trim();try{localStorage.setItem('bg-name',name)}catch(x){}});
+const myName=()=>name||'プレイヤー';
+
+$('#pile').innerHTML=[['--r',8,10,30],['--b',38,4,24],['--g',62,22,34],['--w',20,48,22],['--k',50,52,28],['--y',74,58,20],['--r',84,12,16],['--b',4,70,18]].map(([c,x,y,s])=>`<svg style="color:var(${c});left:${x}%;top:${y}%;width:${s*3}px;height:${s*3}px;transform:rotate(${(x*7)%40-20}deg)"><use href="#gem"/></svg>`).join('');
+
+/* ===== ホーム ===== */
+const ART={gem:'linear-gradient(135deg,#d32f3c,#2c68d8 55%,#16955c)',catan:'linear-gradient(135deg,#c9772c,#e8c547 40%,#4f9a3e 70%,#2d6aa8)',dom:'linear-gradient(135deg,#6b3a1f,#c9a24a 60%,#f2e3b3)'};
+function renderGames(){$('#games').innerHTML=ORDER.map(k=>{const g=GAMES[k];return`<article class="gcard"><div class="art" style="background:${ART[k]}">${g.artSvg||''}</div><div class="body"><h2>${esc(g.name)}</h2><div class="note">${esc(g.tag)}</div>
+ <div class="row"><button class="btn" data-cpu="${k}">CPUと対戦</button><button class="btn ghost" data-create="${k}">部屋を作る</button><button class="btn ghost" data-local="${k}">1台で複数人</button></div></div></article>`}).join('')}
+renderGames();
+$('#games').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cpu)localDialog(b.dataset.cpu,1);else if(b.dataset.local)localDialog(b.dataset.local,2);else if(b.dataset.create)createRoom(b.dataset.create)};
+function localDialog(k,hum){const g=GAMES[k];const opts=(a,b,v)=>Array.from({length:b-a+1},(_,i)=>a+i).map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('');
+  openSheet(`<h3>${esc(g.name)}</h3><div class="set"><label for="lh">人間の人数</label><select id="lh">${opts(1,g.max,hum)}</select><label for="lc">CPUの人数</label><select id="lc">${opts(0,g.max-1,Math.max(0,(hum===1?Math.max(g.min,3):g.min)-hum))}</select>
+  ${g.settings.map(([key,l,o])=>`<label for="ls-${key}">${esc(l)}</label><select id="ls-${key}" data-k="${key}">${o.map(v=>`<option value="${esc(OV(v)[0])}" ${String(g.defaults[key])===String(OV(v)[0])?'selected':''}>${esc(OV(v)[1])}</option>`).join('')}</select>`).join('')}</div>
+  <div class="note" id="lnote" style="margin-top:8px">${g.min}〜${g.max}人で遊べます</div><div class="acts"><button class="btn ghost" id="lx">やめる</button><button class="btn" id="lgo">はじめる</button></div>`);
+  $('#lx').onclick=closeSheet;
+  $('#lgo').onclick=()=>{const h=+$('#lh').value,c=+$('#lc').value;if(h+c<g.min||h+c>g.max)return toast(`合計${g.min}〜${g.max}人にしてください`);
+    const set={...g.defaults};document.querySelectorAll('#sheet [data-k]').forEach(s=>set[s.dataset.k]=isNaN(+s.value)?s.value:+s.value);
+    const pl=[...Array.from({length:h},(_,i)=>({id:'H'+i,name:h===1?myName():(i===0&&name?name:`P${i+1}`),cpu:false})),...Array.from({length:c},(_,i)=>({id:'C'+i,name:`CPU${i+1}`,cpu:true}))];
+    closeSheet();startLocal(k,shuffle(pl),set)}}
+function startLocal(k,pl,set){leaveSubs();local=true;room=null;code=null;game=GAMES[k];ui={};endShown=null;cpuErr=0;S=game.setup(pl,set);view=pl.findIndex(p=>!p.cpu);showScreen('game');$('#gname').textContent=game.name;render()}
+
+/* ===== オンライン(ブラウザ同士の直接通信:PeerJS) ===== */
+const PFX='bgheya-v1-';
+let peer=null,isHost=false,conns=new Map(),hostConn=null,myId='';
+try{myId=localStorage.getItem('bg-pid')||''}catch(e){}
+if(!myId){myId='u'+Math.random().toString(36).slice(2,12);try{localStorage.setItem('bg-pid',myId)}catch(e){}}
+uid=myId;
+const inviteURL=()=>location.origin+location.pathname+'?r='+code;
+function initNet(){if(!window.Peer){$('#netNote').textContent='通信の準備ができませんでした。CPU対戦と1台での対戦は遊べます。';document.querySelectorAll('[data-create]').forEach(b=>b.disabled=true);$('#joinBtn').disabled=true;return}
+  $('#netNote').textContent='部屋を作ったら、招待リンクを友だちに送ってください。アカウントは不要です。';
+  const q=new URLSearchParams(location.search).get('r');if(q&&/^[A-Za-z]{4}$/.test(q)){$('#code').value=q.toUpperCase();if(name)enter(q);else{toast('名前を入れて「コードで参加」を押してください');$('#name').focus()}}}
+const fail=m=>{busy=false;toast(typeof m==='string'?m:'通信に失敗しました')};
+function closeNet(){conns.forEach(c=>{try{c.close()}catch(e){}});conns.clear();try{hostConn&&hostConn.close()}catch(e){}hostConn=null;try{peer&&peer.destroy()}catch(e){}peer=null;isHost=false}
+function leaveSubs(){}
+function newCode(){return Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('')}
+function createRoom(k,tries=0){if(!window.Peer)return;const g=GAMES[k],c=newCode();closeNet();
+  peer=new Peer(PFX+c,{debug:0});
+  peer.on('open',()=>{isHost=true;local=false;code=c;game=g;S=null;ui={};endShown=null;
+    room={code:c,game:k,status:'lobby',host:myId,hostName:myName(),created:Date.now(),settings:{...g.defaults},cpus:0,state:null,rev:0};
+    members=[{id:myId,name:myName(),at:Date.now()}];history.replaceState(null,'','?r='+c);showScreen('lobby');$('#lcode').textContent=c;onRoom()});
+  peer.on('error',e=>{if(e.type==='unavailable-id'&&tries<6&&!isHost){closeNet();return createRoom(k,tries+1)}if(isHost&&e.type==='peer-unavailable')return;toast('通信エラー('+e.type+')')});
+  peer.on('disconnected',()=>{if(peer&&!peer.destroyed)try{peer.reconnect()}catch(x){}});
+  peer.on('connection',conn=>{conn.on('data',m=>{try{hostRecv(conn,m)}catch(err){console.error(err)}});
+    conn.on('close',()=>{conns.delete(conn.peer);if(room&&room.status==='lobby'&&conn.pid&&![...conns.values()].some(x=>x.pid===conn.pid)){members=members.filter(x=>x.id!==conn.pid);broadcast()}})})}
+function hostRecv(conn,m){if(!m||typeof m!=='object'||!room)return;
+  if(m.t==='hello'){const pid=String(m.id||'').slice(0,40),nm=String(m.name||'?').slice(0,12);if(!pid||pid===myId)return;conn.pid=pid;conns.set(conn.peer,conn);
+    const known=members.find(x=>x.id===pid);
+    if(room.status==='lobby'&&!known){if(members.length+(room.cpus||0)>=game.max){try{conn.send({t:'full'})}catch(e){}return}members.push({id:pid,name:nm,at:Date.now()})}else if(known)known.name=nm;
+    broadcast();return}
+  if(m.t==='act'){if(!conn.pid||!S||room.status==='lobby')return;const seat=Number(m.seat);
+    if(!S.players[seat]||S.players[seat].id!==conn.pid||S.players[seat].cpu){try{conn.send({t:'err',msg:'いまは操作できません'})}catch(e){}return}
+    const a=m.a&&typeof m.a==='object'?m.a:{};const e=applyHost(seat,a);if(e)try{conn.send({t:'err',msg:e})}catch(x){}}}
+function applyHost(seat,a){let s,e;try{s=structuredClone(S);e=game.apply(s,seat,a)}catch(err){return'その操作はできません'}if(e)return e;
+  S=s;room.state=s;room.status=s.over?'end':'play';room.rev=(room.rev||0)+1;broadcast();return''}
+function broadcast(){const msg={t:'room',room,members};conns.forEach(c=>{if(c.open)try{c.send(msg)}catch(e){}});onRoom()}
+function enter(c){c=String(c).toUpperCase();if(!/^[A-Z]{4}$/.test(c))return toast('4文字のコードを入れてください');if(!window.Peer)return;
+  closeNet();local=false;code=c;room=null;members=[];S=null;ui={};endShown=null;showScreen('lobby');$('#lcode').textContent=c;$('#mem').innerHTML='<li>接続中…</li>';
+  const timer=setTimeout(()=>{if(!room)$('#mem').innerHTML='<li>つながりません。コードが正しいか、ホストが画面を開いたままか確認してください</li>'},15000);
+  peer=new Peer({debug:0});
+  peer.on('open',()=>{hostConn=peer.connect(PFX+c,{reliable:true});
+    hostConn.on('open',()=>hostConn.send({t:'hello',id:myId,name:myName()}));
+    hostConn.on('data',m=>{if(!m||typeof m!=='object')return;
+      if(m.t==='room'&&m.room&&GAMES[m.room.game]){clearTimeout(timer);room=m.room;members=Array.isArray(m.members)?m.members:[];history.replaceState(null,'','?r='+c);onRoom()}
+      else if(m.t==='err')toast(String(m.msg||'エラー'));else if(m.t==='full'){clearTimeout(timer);$('#mem').innerHTML='<li>この部屋は満員です</li>'}});
+    hostConn.on('close',()=>{if(code===c&&!isHost)toast('ホストとの接続が切れました')})});
+  peer.on('disconnected',()=>{if(peer&&!peer.destroyed)try{peer.reconnect()}catch(x){}});
+  peer.on('error',e=>{if(e.type==='peer-unavailable'){clearTimeout(timer);$('#mem').innerHTML='<li>部屋が見つかりません(コードの間違いか、ホストが画面を閉じています)</li>'}else toast('通信エラー('+e.type+')')})}
+function leave(){clearTimeout(cpuTimer);closeNet();local=false;room=null;code=null;S=null;game=null;history.replaceState(null,'',location.pathname);closeSheet();showScreen('home')}
+function onRoom(){game=GAMES[room.game];if(!game)return;$('#lgame').textContent=game.name+' ・ 部屋コード';$('#gname').textContent=game.name;
+  if(room.status==='lobby'){S=null;endShown=null;closeSheet();showScreen('lobby');renderLobby()}else{S=room.state;showScreen('game');render()}}
+function renderLobby(){const host=isHost,g=game,cp=room.cpus||0,tot=members.length+cp;
+  $('#lnum').textContent=`${tot}/${g.max}`;$('#linkTxt').textContent=inviteURL();
+  $('#mem').innerHTML=members.map((m,i)=>`<li><i style="background:${PCOL[i%4]}"></i>${esc(m.name)}${m.id===room.host?' <span class="note">(ホスト)</span>':''}${m.id===uid?' <span class="note">あなた</span>':''}</li>`).join('')+Array.from({length:cp},(_,i)=>`<li><i style="background:#888"></i>CPU${i+1}</li>`).join('');
+  $('#setNote').textContent=host?'ホストだけが変更できます。CPUと盤面の管理はホストの画面で動くので、ホストは画面を開いたままにしてください':'ホストが設定中';
+  const st=room.settings||{};
+  $('#setForm').innerHTML=`<label for="s-cpus">CPUの人数</label><select id="s-cpus" data-k="cpus" ${host?'':'disabled'}>${Array.from({length:g.max},(_,n)=>`<option ${cp===n?'selected':''}>${n}</option>`).join('')}</select>`+
+   g.settings.map(([k,l,opts])=>`<label for="s-${k}">${esc(l)}</label><select id="s-${k}" data-k="${k}" ${host?'':'disabled'}>${opts.map(o=>`<option value="${esc(OV(o)[0])}" ${String(st[k])===String(OV(o)[0])?'selected':''}>${esc(OV(o)[1])}</option>`).join('')}</select>`).join('');
+  $('#start').classList.toggle('hide',!host);
+  $('#startNote').textContent=host?(tot<g.min?`${g.min}人以上で開始できます(CPUで埋められます)`:tot>g.max?`${g.max}人までです`:''):'ホストの開始を待っています';
+  $('#start').disabled=tot<g.min||tot>g.max}
+$('#setForm').onchange=e=>{const k=e.target.dataset.k;if(!k||!isHost)return;const v=isNaN(+e.target.value)?e.target.value:+e.target.value;
+  if(k==='cpus')room.cpus=v;else room.settings={...room.settings,[k]:v};broadcast()};
+function startOnline(){if(!isHost)return;const set={...game.defaults,...room.settings};
+  const pl=shuffle([...members.slice(0,game.max).map(m=>({id:m.id,name:String(m.name||'?').slice(0,12),cpu:false})),...Array.from({length:room.cpus||0},(_,i)=>({id:'C'+i,name:`CPU${i+1}`,cpu:true}))]).slice(0,game.max);
+  if(pl.length<game.min)return toast(`${game.min}人以上必要です`);
+  room.status='play';room.state=setup2(pl,set);room.rev=(room.rev||0)+1;broadcast()}
+const setup2=(pl,set)=>game.setup(pl,set);
+
+/* ===== 行動の送信 ===== */
+const controls=i=>S&&S.players[i]&&(local?!S.players[i].cpu:S.players[i].id===uid);
+const amHost=()=>local||isHost;
+async function commit(seat,a){
+  if(local){const s=structuredClone(S);const e=game.apply(s,seat,a);if(e)return e;S=s;render();return''}
+  if(isHost)return applyHost(seat,a);
+  if(!hostConn||!hostConn.open)return'ホストとの接続が切れています';hostConn.send({t:'act',seat,a});return''}
+function send(a,seat){if(seat==null){const act=game.actors(S);seat=act.find(i=>controls(i)&&i===view);if(seat==null)seat=act.find(controls)}
+  if(seat==null)return toast('いまは操作できません');
+  commit(seat,a).then(e=>{if(e)toast(e)})}
+
+/* ===== 描画とCPU ===== */
+function render(){if(!S||!game)return;const act=game.actors(S);
+  if(local){const humans=S.players.map((p,i)=>i).filter(i=>!S.players[i].cpu);const ha=act.filter(i=>!S.players[i].cpu);
+    if(humans.length===1)view=humans[0];else if(ha.length&&!ha.includes(view))view=ha[0]}
+  else view=S.players.findIndex(p=>p.id===uid);
+  const ctx={view,local,esc,toast,send,openSheet,closeSheet,ui,col:PCOL,can:i=>!S.over&&!busy&&act.includes(i)&&controls(i),me:i=>controls(i)};
+  game.render($('#groot'),S,ctx);
+  if(S.over&&endShown!==S){endShown=S;showEnd()}
+  scheduleCPU()}
+function showEnd(){openSheet(`<h3>結果</h3><ol class="rank">${S.rank.map(r=>`<li><span style="color:inherit">${esc(S.players[r.i].name)}</span><b>${esc(r.score)}</b></li>`).join('')}</ol>
+  <div class="acts">${local?'<button class="btn" id="again">もう一度</button>':amHost()?'<button class="btn" id="again">ロビーに戻る</button>':''}<button class="btn ghost" id="seeB">盤面を見る</button></div>`);
+  $('#seeB').onclick=closeSheet;const a=$('#again');
+  if(a)a.onclick=async()=>{closeSheet();if(local){startLocal(ORDER.find(k=>GAMES[k]===game),shuffle(S.players.map(p=>({id:p.id,name:p.name,cpu:p.cpu}))),S.set)}else if(isHost){room.status='lobby';room.state=null;room.rev=(room.rev||0)+1;broadcast()}}}
+let speed='normal',ffwd=false;try{speed=localStorage.getItem('bg-speed')||'normal'}catch(e){}
+$('#spd').value=speed;$('#spd').onchange=e=>{speed=e.target.value;try{localStorage.setItem('bg-speed',speed)}catch(x){}scheduleCPU()};
+$('#ffwd').onclick=()=>{ffwd=true;scheduleCPU()};
+const DELAY={slow:1400,normal:750,fast:220,instant:0};
+function cpuSeat(){if(!S||S.over)return null;const act=game.actors(S);const cs=act.filter(i=>S.players[i].cpu);for(const i of cs){let a;try{a=game.ai(S,i)}catch(e){console.error(e);a=null}if(a&&a.t!=='wait')return{i,a}}return null}
+function humanTurn(){return S&&!S.over&&game.actors(S).some(i=>!S.players[i].cpu)}
+function scheduleCPU(){clearTimeout(cpuTimer);const fb=$('#ffwd');if(!S||S.over||!amHost()){fb.classList.add('hide');return}
+  const pending=game.actors(S).some(i=>S.players[i].cpu);if(!pending){ffwd=false;fb.classList.add('hide');return}
+  if(humanTurn()&&!game.actors(S).every(i=>S.players[i].cpu))ffwd=false;
+  fb.classList.toggle('hide',ffwd||speed==='instant'||!local);
+  const fast=ffwd||speed==='instant';
+  if(fast&&local){cpuTimer=setTimeout(()=>{let n=0,fail=0;while(n<4000){const c=cpuSeat();if(!c)break;const t=structuredClone(S);const e=game.apply(t,c.i,c.a);
+      if(e){if(++fail>3){const f=game.aiFallback&&game.aiFallback(S,c.i);if(!f||game.apply(t,c.i,f))break;S=t;fail=0}continue}S=t;fail=0;n++;if(game.actors(S).some(i=>!S.players[i].cpu))break}
+    ffwd=false;render()},30);return}
+  cpuTimer=setTimeout(async()=>{if(!S||S.over||busy)return scheduleCPU();const c=cpuSeat();if(!c)return;
+    const e=await commit(c.i,c.a);
+    if(e){console.warn('CPU',e,c.a);if(++cpuErr>3){const f=game.aiFallback&&game.aiFallback(S,c.i);cpuErr=0;if(f)await commit(c.i,f)}else scheduleCPU()}else cpuErr=0},fast?(local?0:200):(local?DELAY[speed]:Math.max(300,DELAY[speed])))}
+$('#joinBtn').onclick=()=>enter($('#code').value.trim());
+$('#rooms').onclick=e=>{const b=e.target.closest('[data-code]');if(b)enter(b.dataset.code)};
+$('#leave1').onclick=leave;$('#leave2').onclick=leave;
+$('#copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(inviteURL());toast('招待リンクをコピーしました')}catch(e){toast('リンク: '+inviteURL())}};
+$('#start').onclick=startOnline;
+$('#ov').onclick=e=>{if(e.target.id==='ov')closeSheet()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+initNet();
+}
+</script>
+</body>
+</html>
